@@ -2,13 +2,6 @@ name: build
 
 on:
   workflow_dispatch:
-  push:
-    branches: [rend2-builds]
-    paths-ignore:
-      - "**.md"
-      - ".gitignore"
-      - "docs/*"
-  pull_request:
     branches: [rend2-builds]
     paths-ignore:
       - "**.md"
@@ -24,11 +17,8 @@ jobs:
     strategy:
       matrix:
         arch: [x86, x86_64]
-        build_type: [Debug, Release]
-        portable: [Portable, Non-Portable]
-        exclude:
-          - build_type: Debug
-            portable: Portable
+        build_type: [Release]
+        portable: [Non-Portable]
         include:
           - arch: x86
             platform: Win32
@@ -100,7 +90,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [x86, x86_64]
-        build_type: [Debug, Release]
+        build_type: [Release]
         portable: [Non-Portable]
 
     steps:
@@ -185,93 +175,9 @@ jobs:
           path: ${{github.workspace}}/install/JediOutcast/OpenJO-linux-${{ matrix.arch }}-${{ matrix.build_type }}-${{ matrix.portable }}.tar.gz
           if-no-files-found: error
 
-  macos:
-    name: macOS ${{ matrix.arch }} ${{ matrix.build_type }} (${{ matrix.portable}})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15-intel, macos-15]
-        build_type: [Debug, Release]
-        portable: [Non-Portable]
-        include:
-          - runner: macos-15-intel
-            arch: x86_64
-          - runner: macos-15
-            arch: arm64
-
-    steps:
-      - uses: actions/checkout@v4
-        if: github.event_name == 'pull_request'
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-          ref: ${{ github.event.pull_request.head.sha }}
-
-      - uses: actions/checkout@v4
-        if: github.event_name != 'pull_request'
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Create Build Environment
-        run: |
-          brew install zlib libjpeg libpng sdl2
-          cmake -E make_directory ${{ github.workspace }}/build
-
-      - name: Configure CMake
-        shell: bash
-        working-directory: ${{ github.workspace }}/build
-        run: |
-          OPTIONS="-DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/install"
-          if [ "${{ matrix.portable }}" == "Portable" ]; then
-            OPTIONS+=" -DUseInternalLibs=ON -DBuildPortableVersion=ON"
-          else
-            OPTIONS+=" -DUseInternalLibs=OFF -DBuildPortableVersion=OFF"
-          fi
-          OPTIONS+=" -DBuildJK2SPEngine=ON -DBuildJK2SPGame=ON -DBuildJK2SPRdVanilla=ON"
-          cmake $GITHUB_WORKSPACE $OPTIONS
-
-      - name: Build
-        working-directory: ${{ github.workspace }}/build
-        shell: bash
-        run: cmake --build . -j $(getconf _NPROCESSORS_ONLN)
-
-      - name: Install
-        if: ${{ matrix.build_type == 'Release' }}
-        working-directory: ${{ github.workspace }}/build
-        shell: bash
-        run: cmake --install .
-
-      - name: Create OpenJK binary archive
-        if: ${{ matrix.build_type == 'Release' }}
-        working-directory: ${{ github.workspace }}/install/JediAcademy
-        shell: bash
-        run: tar -czvf openjk-macos-${{ matrix.arch }}-${{ matrix.build_type }}-${{ matrix.portable }}.tar.gz *
-
-      - name: Create OpenJO binary archive
-        if: ${{ matrix.build_type == 'Release' }}
-        working-directory: ${{ github.workspace }}/install/JediOutcast
-        shell: bash
-        run: tar -czvf openjo_sp-macos-${{ matrix.arch }}-${{ matrix.build_type }}-${{ matrix.portable }}.tar.gz *
-
-      - uses: actions/upload-artifact@v4
-        if: ${{ matrix.build_type == 'Release' }}
-        with:
-          name: OpenJK-macos-${{ matrix.arch }}-${{ matrix.build_type }}-${{ matrix.portable }}
-          path: ${{ github.workspace }}/install/JediAcademy/openjk-macos-${{ matrix.arch }}-${{ matrix.build_type }}-${{ matrix.portable }}.tar.gz
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: ${{ matrix.build_type == 'Release' }}
-        with:
-          name: OpenJO-macos-${{ matrix.arch }}-${{ matrix.build_type }}-${{ matrix.portable }}
-          path: ${{ github.workspace }}/install/JediOutcast/openjo_sp-macos-${{ matrix.arch }}-${{ matrix.build_type }}-${{ matrix.portable }}.tar.gz
-          if-no-files-found: error
-
   create-latest:
     if: github.event_name == 'workflow_dispatch'
-    needs: [msvc, ubuntu, macos]
+    needs: [msvc, ubuntu]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -287,15 +193,11 @@ jobs:
           7z a -r OpenJK-rend2-windows-x86_64.zip ./OpenJK-windows-x86_64-Release-Non-Portable/* '-x!msvcp*.*' '-x!vcruntime*.*' '-x!concrt*.*'
           mv ./OpenJK-linux-x86-Release-Non-Portable/* OpenJK-rend2-linux-x86.tar.gz
           mv ./OpenJK-linux-x86_64-Release-Non-Portable/* OpenJK-rend2-linux-x86_64.tar.gz
-          mv ./OpenJK-macos-x86_64-Release-Non-Portable/* OpenJK-rend2-macos-x86_64.tar.gz
-          mv ./OpenJK-macos-arm64-Release-Non-Portable/* OpenJK-rend2-macos-arm64.tar.gz
 
           7z a -r OpenJO-rend2-windows-x86.zip ./OpenJO-windows-x86-Release-Non-Portable/* '-x!msvcp*.*' '-x!vcruntime*.*' '-x!concrt*.*'
           7z a -r OpenJO-rend2-windows-x86_64.zip ./OpenJO-windows-x86_64-Release-Non-Portable/* '-x!msvcp*.*' '-x!vcruntime*.*' '-x!concrt*.*'
           mv ./OpenJO-linux-x86-Release-Non-Portable/* OpenJO-rend2-linux-x86.tar.gz
           mv ./OpenJO-linux-x86_64-Release-Non-Portable/* OpenJO-rend2-linux-x86_64.tar.gz
-          mv ./OpenJO-macos-x86_64-Release-Non-Portable/* OpenJO-rend2-macos-x86_64.tar.gz
-          mv ./OpenJO-macos-arm64-Release-Non-Portable/* OpenJO-rend2-macos-arm64.tar.gz
 
       - name: Create latest build
         uses: marvinpinto/action-automatic-releases@d68defdd11f9dcc7f52f35c1b7c236ee7513bcc1 # latest
@@ -310,7 +212,7 @@ jobs:
 
   create-release:
     if: github.event_name == 'release'
-    needs: [msvc, ubuntu, macos]
+    needs: [msvc, ubuntu]
     runs-on: ubuntu-22.04
 
     strategy:
@@ -332,14 +234,6 @@ jobs:
             artifact_name: OpenJK-rend2-linux-x86_64.tar.gz
             zip: false
 
-          - artifact_dir: OpenJK-macos-x86_64-Release-Non-Portable
-            artifact_name: OpenJK-rend2-macos-x86_64.tar.gz
-            zip: false
-
-          - artifact_dir: OpenJK-macos-arm64-Release-Non-Portable
-            artifact_name: OpenJK-macos-arm64.tar.gz
-            zip: false
-
           - artifact_dir: OpenJO-windows-x86-Release-Non-Portable/JediOutcast
             artifact_name: OpenJO-rend2-windows-x86.zip
             zip: true
@@ -354,14 +248,6 @@ jobs:
 
           - artifact_dir: OpenJO-linux-x86_64-Release-Non-Portable
             artifact_name: OpenJO-rend2-linux-x86_64.tar.gz
-            zip: false
-
-          - artifact_dir: OpenJO-macos-x86_64-Release-Non-Portable
-            artifact_name: OpenJO-rend2-macos-x86_64.tar.gz
-            zip: false
-
-          - artifact_dir: OpenJO-macos-arm64-Release-Non-Portable
-            artifact_name: OpenJO-macos-arm64.tar.gz
             zip: false
 
     steps:
